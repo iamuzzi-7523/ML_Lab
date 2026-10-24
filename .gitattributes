@@ -1,0 +1,17 @@
+# Normalize line endings
+# All text files use LF in the repo; git converts to CRLF on Windows checkout.
+* text=auto eol=lf
+
+# Explicitly binary — never touch
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.db binary
+*.sqlite binary
+*.sqlite3 binary
