@@ -8,7 +8,11 @@ GaussianNaiveBayes in addition to LinearRegressionGD/NE.
 from __future__ import annotations
 
 import json
+import math
+import os
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +29,7 @@ from app.ml.base import BaseModel
 from app.ml.metrics import compute_classification_metrics
 from app.ml.cost_surface import compute_cost_surface
 from app.preprocessing.pipeline import PreprocessingPipeline
+from app.services.dataset_service import _sanitize_float, _resolve_storage_path
 
 import pandas as pd
 
@@ -87,9 +92,15 @@ async def load_splits(
     result = await db.execute(
         select(DatasetVersion).where(DatasetVersion.id == experiment.dataset_version_id)
     )
-    version: DatasetVersion = result.scalar_one()
+    version = result.scalar_one_or_none()
+    if version is None:
+        raise ValueError(f"Dataset version '{experiment.dataset_version_id}' not found.")
 
-    df  = pd.read_csv(version.storage_path)
+    storage_path = _resolve_storage_path(version.storage_path)
+    if not os.path.isfile(storage_path):
+        raise ValueError(f"Dataset file not found: {Path(version.storage_path).name}")
+
+    df = pd.read_csv(storage_path)
     cfg = json.loads(experiment.configuration)
 
     pipeline = PreprocessingPipeline(cfg["preprocessing"])
@@ -98,6 +109,16 @@ async def load_splits(
 
 
 # ── Persist results ───────────────────────────────────────────────────────────
+
+def _sanitize_metrics(obj: Any) -> Any:
+    if isinstance(obj, float):
+        return _sanitize_float(obj)
+    if isinstance(obj, dict):
+        return {k: _sanitize_metrics(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_metrics(v) for v in obj]
+    return obj
+
 
 def _evaluate_split(model: BaseModel, X, y, task_type: str) -> dict:
     """Evaluate a split and return a JSON-serialisable metrics dict."""
@@ -173,7 +194,7 @@ async def persist_run_result(
     now = datetime.now(timezone.utc)
     run.status            = "complete"
     run.final_model_state = json.dumps(final_model_state, default=str)
-    run.final_metrics     = json.dumps(final_metrics, default=str)
+    run.final_metrics     = json.dumps(_sanitize_metrics(final_metrics), default=str)
     run.training_history  = json.dumps(training_history, default=str)
     run.completed_at      = now
     run.runtime_ms        = int((now - started_at).total_seconds() * 1000)
@@ -212,6 +233,16 @@ async def predict_and_explain(
 
     model_state = json.loads(run.final_model_state)
     prep_cfg    = model_state.get("preprocessing", {})
+
+    for val in x_raw:
+        if not math.isfinite(val):
+            raise ValueError("Input features must be finite numbers")
+
+    expected_features = prep_cfg.get("features", [])
+    if expected_features and len(x_raw) != len(expected_features):
+        raise ValueError(
+            f"Expected {len(expected_features)} features, got {len(x_raw)}"
+        )
 
     # Reconstruct pipeline for explain_transform (Fix D)
     pipeline = PreprocessingPipeline(prep_cfg)
@@ -350,6 +381,10 @@ async def get_cost_surface_data(run_id: str, db: AsyncSession) -> dict:
         select(Experiment).where(Experiment.id == run.experiment_id)
     )
     experiment: Experiment = exp_result.scalar_one()
+
+    if experiment.algorithm != "linear_regression":
+        raise ValueError("Cost surface only available for linear regression runs")
+
     cfg = json.loads(experiment.configuration)
 
     if len(cfg["preprocessing"]["features"]) != 1:
@@ -359,13 +394,17 @@ async def get_cost_surface_data(run_id: str, db: AsyncSession) -> dict:
         select(DatasetVersion).where(DatasetVersion.id == experiment.dataset_version_id)
     )
     version: DatasetVersion = dv_result.scalar_one()
-    df = pd.read_csv(version.storage_path)
+    storage_path = _resolve_storage_path(version.storage_path)
+    df = pd.read_csv(storage_path)
 
     pipeline = PreprocessingPipeline(cfg["preprocessing"])
     X_train, _, _, y_train, _, _ = pipeline.fit_transform(df)
 
     model_state = json.loads(run.final_model_state)
-    theta       = np.array(model_state["theta"])
+    theta_list  = model_state.get("theta")
+    if theta_list is None:
+        raise ValueError("Cost surface requires model parameters (theta)")
+    theta       = np.array(theta_list)
 
     margin0 = max(abs(theta[0]) * 1.5, 5)
     margin1 = max(abs(theta[1]) * 1.5, 5)

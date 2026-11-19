@@ -198,7 +198,7 @@ export default function NaiveBayesPanel({ runId, versionId, features, target, is
         setClassStats(stats);
         setColorMap(buildColorMap(Object.keys(stats)));
       }
-    }).catch(console.error);
+    }).catch((e) => console.warn("Failed to load Naive Bayes run:", e));
   }, [runId, isComplete]);
 
   // Load preview data for histogram reference
@@ -213,7 +213,7 @@ export default function NaiveBayesPanel({ runId, versionId, features, target, is
         }
       });
       setTrainingValues(vals);
-    }).catch(console.error);
+    }).catch((e) => console.warn("Failed to load dataset preview:", e));
   }, [versionId, features]);
 
   const acc = metrics?.test?.accuracy;
@@ -227,7 +227,7 @@ export default function NaiveBayesPanel({ runId, versionId, features, target, is
             {((acc ?? 0) * 100).toFixed(1)}%
           </strong></span>
           <span>Val acc: <strong style={{ color: "var(--color-text-secondary)" }}>
-            {(metrics.validation.accuracy * 100).toFixed(1)}%
+            {metrics.validation?.accuracy != null ? (metrics.validation.accuracy * 100).toFixed(1) + "%" : "—"}
           </strong></span>
         </div>
       )}

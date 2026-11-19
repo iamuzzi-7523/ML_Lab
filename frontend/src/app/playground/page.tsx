@@ -24,7 +24,7 @@ import ClassificationPredictionPanel from "@/components/visualizers/classificati
 
 import type {
   TrainingStep, DTStep,
-  ClassificationRunMetrics,
+  ClassificationRunMetrics, ColumnInfo,
 } from "@/types";
 
 // ── Tooltip definitions ────────────────────────────────────────────────────
@@ -104,7 +104,7 @@ const ALGORITHMS: AlgoDef[] = [
   { id: "logistic_regression", label: "Logistic Reg.",   taskType: "classification",
     twoFeaturesOnly: true,  methods: ["default"], defaultMethod: "default" },
   { id: "decision_tree",     label: "Decision Tree",      taskType: "classification",
-    twoFeaturesOnly: true,  methods: ["default"], defaultMethod: "default" },
+    twoFeaturesOnly: false, methods: ["default"], defaultMethod: "default" },
   { id: "naive_bayes",       label: "Naive Bayes",        taskType: "classification",
     twoFeaturesOnly: false, methods: ["default"], defaultMethod: "default" },
 ];
@@ -112,16 +112,42 @@ const ALGORITHMS: AlgoDef[] = [
 // ── Side-panel tab types ───────────────────────────────────────────────────
 type RightTab = "math" | "metrics" | "predict";
 
+// ── Column typing helpers ──────────────────────────────────────────────────
+const isNumericCol = (c?: ColumnInfo) => {
+  if (!c) return false;
+  const dt = c.dtype.toLowerCase();
+  return dt.includes("int") || dt.includes("float") || dt.includes("double") || dt.includes("num");
+};
+
+const isContinuousCol = (c?: ColumnInfo) => {
+  if (!c) return false;
+  if (!isNumericCol(c)) return false;
+  return c.unique_count > 25;
+};
+
+const isCategoricalCol = (c?: ColumnInfo) => {
+  if (!c) return false;
+  if (!isNumericCol(c)) return true;
+  return c.unique_count <= 25;
+};
+
 function PlaygroundInner() {
   const params      = useSearchParams();
   const versionId   = params.get("version_id") ?? "";
   const datasetName = params.get("name") ?? "Dataset";
+  const urlAlgo     = (params.get("algorithm") || params.get("algo")) as AlgoId | null;
 
   // Algorithm selection
-  const [algorithm, setAlgorithm] = useState<AlgoId>("linear_regression");
+  const [algorithm, setAlgorithm] = useState<AlgoId>(() => {
+    if (urlAlgo && ALGORITHMS.some((a) => a.id === urlAlgo)) {
+      return urlAlgo;
+    }
+    return "linear_regression";
+  });
   const algoDef = ALGORITHMS.find((a) => a.id === algorithm)!;
 
   // Column config
+  const [columns,       setColumns]       = useState<ColumnInfo[]>([]);
   const [availableCols, setAvailableCols] = useState<string[]>([]);
   const [features,      setFeatures]      = useState<string[]>([]);
   const [target,        setTarget]        = useState("");
@@ -138,12 +164,13 @@ function PlaygroundInner() {
   const [varSmoothing,  setVarSmoothing]  = useState(1e-9);
 
   // Run state
-  const [runId,      setRunId]      = useState<string | null>(null);
-  const [expId,      setExpId]      = useState<string | null>(null);
-  const [starting,   setStarting]   = useState(false);
-  const [dataPoints, setDataPoints] = useState<{x:number;y:number}[]>([]);
-  const [rightTab,   setRightTab]   = useState<RightTab>("math");
-  const [metrics,    setMetrics]    = useState<ClassificationRunMetrics | null>(null);
+  const [runId,         setRunId]         = useState<string | null>(null);
+  const [expId,         setExpId]         = useState<string | null>(null);
+  const [starting,      setStarting]      = useState(false);
+  const [trainingError, setTrainingError] = useState<string | null>(null);
+  const [dataPoints,    setDataPoints]    = useState<{x:number;y:number}[]>([]);
+  const [rightTab,      setRightTab]      = useState<RightTab>("math");
+  const [metrics,       setMetrics]       = useState<ClassificationRunMetrics | null>(null);
 
   // Stream + replay
   const stream = useTrainingStream(runId);
@@ -156,29 +183,77 @@ function PlaygroundInner() {
   useEffect(() => {
     if (!versionId) return;
     api.profileDataset(versionId).then((p) => {
+      setColumns(p.columns);
       const cols = p.columns.map((c) => c.name);
       setAvailableCols(cols);
-      if (cols.length >= 2) {
-        setFeatures(algoDef.twoFeaturesOnly ? [cols[0], cols[1]] : [cols[0]]);
-        setTarget(cols[cols.length - 1]);
+
+      const numCols = p.columns.filter(isNumericCol).map((c) => c.name);
+      const catCols = p.columns.filter(isCategoricalCol).map((c) => c.name);
+
+      let initialTarget = "";
+      if (algoDef.taskType === "classification") {
+        initialTarget = catCols[0] ?? [...p.columns].sort((a, b) => a.unique_count - b.unique_count)[0]?.name ?? cols[cols.length - 1];
+      } else {
+        initialTarget = numCols[numCols.length - 1] ?? cols[cols.length - 1];
       }
-    }).catch(console.error);
+      setTarget(initialTarget);
+
+      // Features: strictly numeric columns excluding target
+      const candidateFeats = (numCols.length > 0 ? numCols : cols).filter((c) => c !== initialTarget);
+      if (algoDef.twoFeaturesOnly) {
+        setFeatures(candidateFeats.slice(0, 2));
+      } else {
+        const defaultFeats = candidateFeats.length >= 2 ? candidateFeats.slice(0, 2) : candidateFeats.slice(0, 1);
+        setFeatures(defaultFeats);
+      }
+    }).catch((e) => console.warn("Failed to load profile:", e));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [versionId]);
 
-  // Adapt feature list when algorithm changes
+  // Adapt feature list & target when algorithm changes
   useEffect(() => {
     setRunId(null);
     setExpId(null);
     setMetrics(null);
     setMethod(algoDef.defaultMethod);
-    // If switching to a 2-feature-only algorithm, ensure exactly 2 features
-    if (algoDef.twoFeaturesOnly && availableCols.length >= 2) {
-      const f0 = features[0] ?? availableCols[0];
-      const f1 = features[1] ?? availableCols[1];
-      setFeatures([f0, f1 !== f0 ? f1 : availableCols.find((c) => c !== f0) ?? availableCols[1]]);
-    } else if (!algoDef.twoFeaturesOnly && features.length > 1) {
-      setFeatures([features[0]]);
+    setTrainingError(null);
+
+    const numCols = columns.length > 0 ? columns.filter(isNumericCol).map((c) => c.name) : availableCols;
+    const catCols = columns.length > 0 ? columns.filter(isCategoricalCol).map((c) => c.name) : [];
+
+    let currentTarget = target;
+    const targetCol = columns.find((c) => c.name === currentTarget);
+
+    if (algoDef.taskType === "classification") {
+      // If current target is continuous numeric or empty, switch to best categorical target
+      if (!currentTarget || (targetCol && isContinuousCol(targetCol))) {
+        currentTarget = catCols[0] ?? [...columns].sort((a, b) => a.unique_count - b.unique_count)[0]?.name ?? currentTarget;
+        setTarget(currentTarget);
+      }
+    } else {
+      // Regression: if current target is non-numeric, switch to numeric target
+      if (!currentTarget || (targetCol && !isNumericCol(targetCol))) {
+        currentTarget = numCols[numCols.length - 1] ?? currentTarget;
+        setTarget(currentTarget);
+      }
+    }
+
+    const candidateFeats = numCols.filter((c) => c !== currentTarget);
+    const validCurrentFeatures = features.filter((f) => candidateFeats.includes(f));
+
+    if (algoDef.twoFeaturesOnly) {
+      if (validCurrentFeatures.length >= 2) {
+        setFeatures(validCurrentFeatures.slice(0, 2));
+      } else {
+        setFeatures(candidateFeats.slice(0, 2));
+      }
+    } else {
+      if (validCurrentFeatures.length >= 1) {
+        setFeatures(validCurrentFeatures);
+      } else {
+        const defaultFeats = candidateFeats.length >= 2 ? candidateFeats.slice(0, 2) : candidateFeats.slice(0, 1);
+        setFeatures(defaultFeats);
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [algorithm]);
@@ -195,7 +270,7 @@ function PlaygroundInner() {
           .map((r) => ({ x: Number((r as (string|number)[])[xi]), y: Number((r as (string|number)[])[yi]) }))
           .filter((p) => isFinite(p.x) && isFinite(p.y))
       );
-    }).catch(console.error);
+    }).catch((e) => console.warn("Failed to preview dataset:", e));
   }, [algorithm, versionId, features, target]);
 
   // Load classification metrics after completion
@@ -207,7 +282,7 @@ function PlaygroundInner() {
         setMetrics(m);
         setRightTab("metrics");
       }
-    }).catch(console.error);
+    }).catch((e) => console.warn("Failed to load run metrics:", e));
   }, [complete, runId, algoDef.taskType]);
 
   // ── Keyboard shortcuts for replay ──────────────────────────────────────
@@ -270,12 +345,51 @@ function PlaygroundInner() {
     return base;
   };
 
+  const handleTargetChange = (newTarget: string) => {
+    setTarget(newTarget);
+    setTrainingError(null);
+    const numCols = columns.length > 0 ? columns.filter(isNumericCol).map((c) => c.name) : availableCols;
+    const candidateFeats = (numCols.length > 0 ? numCols : availableCols).filter((c) => c !== newTarget);
+
+    if (algoDef.twoFeaturesOnly) {
+      const f0 = features[0] && features[0] !== newTarget && candidateFeats.includes(features[0]) ? features[0] : (candidateFeats[0] ?? "");
+      const f1 = features[1] && features[1] !== newTarget && features[1] !== f0 && candidateFeats.includes(features[1])
+        ? features[1]
+        : (candidateFeats.find((c) => c !== f0) ?? candidateFeats[1] ?? "");
+      setFeatures([f0, f1].filter(Boolean));
+    } else {
+      const kept = features.filter((f) => f !== newTarget && candidateFeats.includes(f));
+      setFeatures(kept.length > 0 ? kept : candidateFeats.slice(0, Math.min(2, candidateFeats.length)));
+    }
+  };
+
+  const targetCol = columns.find((c) => c.name === target);
+  const targetValidationError = (() => {
+    if (!target || !targetCol) return null;
+    if (algoDef.taskType === "classification" && isContinuousCol(targetCol)) {
+      const rec = columns.find(isCategoricalCol)?.name;
+      return `Target '${target}' contains continuous numeric values (${targetCol.unique_count} unique values). Classification algorithms require discrete class labels. Please select a categorical target${rec ? ` (such as '${rec}')` : ""} or switch to Linear Regression.`;
+    }
+    if (algoDef.taskType === "regression" && !isNumericCol(targetCol)) {
+      const rec = columns.filter(isNumericCol).map((c) => c.name).pop();
+      return `Target '${target}' contains categorical non-numeric data. Linear Regression requires a continuous numeric target. Please select a numeric target${rec ? ` (such as '${rec}')` : ""} or switch to a classification algorithm.`;
+    }
+    return null;
+  })();
+
+  const numericCandidateCols = (
+    columns.length > 0
+      ? columns.filter(isNumericCol).map((c) => c.name)
+      : availableCols
+  ).filter((c) => c !== target);
+
   const handleStart = async () => {
-    if (!versionId || !features.length || !target) return;
+    if (!versionId || !features.length || !target || targetValidationError) return;
     setStarting(true);
     setRunId(null);
     setExpId(null);
     setMetrics(null);
+    setTrainingError(null);
     setRightTab(algoDef.taskType === "regression" ? "math" : "metrics");
     try {
       const exp = await api.createExperiment({
@@ -291,7 +405,11 @@ function PlaygroundInner() {
       setExpId(exp.id);
       const run = await api.startTraining(exp.id);
       setRunId(run.run_id);
-    } catch (e) { console.error(e); }
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Training initiation failed";
+      setTrainingError(msg);
+      console.warn("Training start error:", msg);
+    }
     finally { setStarting(false); }
   };
 
@@ -364,9 +482,12 @@ function PlaygroundInner() {
             <div>
               <div className="label">Feature 1 (x₁)</div>
               <select className="input" value={features[0] ?? ""}
-                onChange={(e) => setFeatures([e.target.value, features[1] ?? ""])}
+                onChange={(e) => {
+                  setFeatures([e.target.value, features[1] ?? ""]);
+                  setTrainingError(null);
+                }}
                 disabled={streaming}>
-                {availableCols.filter((c) => c !== target && c !== features[1]).map((c) => (
+                {numericCandidateCols.filter((c) => c !== features[1]).map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
@@ -374,9 +495,12 @@ function PlaygroundInner() {
             <div>
               <div className="label">Feature 2 (x₂)</div>
               <select className="input" value={features[1] ?? ""}
-                onChange={(e) => setFeatures([features[0] ?? "", e.target.value])}
+                onChange={(e) => {
+                  setFeatures([features[0] ?? "", e.target.value]);
+                  setTrainingError(null);
+                }}
                 disabled={streaming}>
-                {availableCols.filter((c) => c !== target && c !== features[0]).map((c) => (
+                {numericCandidateCols.filter((c) => c !== features[0]).map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
@@ -384,25 +508,118 @@ function PlaygroundInner() {
           </>
         ) : (
           <div>
-            <div className="label">Feature (x)</div>
-            <select className="input" value={features[0] ?? ""}
-              onChange={(e) => setFeatures([e.target.value])}
-              disabled={streaming}>
-              {availableCols.filter((c) => c !== target).map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
+            <div className="label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+              <span>Features (X)</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span className="badge badge-blue" style={{ fontSize: "0.65rem", padding: "1px 6px" }}>
+                  {features.length} selected
+                </span>
+                {numericCandidateCols.length > 2 && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ fontSize: "0.62rem", padding: "2px 6px", height: "auto" }}
+                    disabled={streaming}
+                    onClick={() => {
+                      if (features.length === numericCandidateCols.length) {
+                        setFeatures(numericCandidateCols.slice(0, 1));
+                      } else {
+                        setFeatures([...numericCandidateCols]);
+                      }
+                    }}
+                    title={features.length === numericCandidateCols.length ? "Deselect extra features" : "Select all features"}
+                  >
+                    {features.length === numericCandidateCols.length ? "Min" : "All"}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div style={{
+              display: "flex", flexDirection: "column", gap: 5, maxHeight: 120, overflowY: "auto",
+              padding: "6px 8px", background: "var(--color-surface-2)", borderRadius: 6,
+              border: "1px solid var(--color-border)",
+            }}>
+              {numericCandidateCols.map((c) => {
+                const isSelected = features.includes(c);
+                return (
+                  <label key={c} style={{
+                    display: "flex", alignItems: "center", gap: 8, fontSize: "0.75rem",
+                    cursor: streaming ? "not-allowed" : "pointer",
+                    color: isSelected ? "var(--color-brand-300)" : "var(--color-text-secondary)",
+                    userSelect: "none",
+                  }}>
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={streaming}
+                      onChange={(e) => {
+                        setTrainingError(null);
+                        if (e.target.checked) {
+                          setFeatures([...features, c]);
+                        } else {
+                          if (features.length > 1) {
+                            setFeatures(features.filter((f) => f !== c));
+                          }
+                        }
+                      }}
+                      style={{ accentColor: "var(--color-brand-500)", cursor: streaming ? "not-allowed" : "pointer" }}
+                    />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <div style={{ fontSize: "0.68rem", color: "var(--color-text-muted)", marginTop: 4 }}>
+              Select 1 or more numeric features
+            </div>
           </div>
         )}
         <div>
           <div className="label">Target (y)</div>
           <select className="input" value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            disabled={streaming}>
-            {availableCols.filter((c) => !features.includes(c)).map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
+            onChange={(e) => handleTargetChange(e.target.value)}
+            disabled={streaming}
+            style={{
+              borderColor: targetValidationError ? "rgba(239, 68, 68, 0.6)" : undefined,
+            }}
+          >
+            {columns.length > 0 ? (
+              <>
+                <optgroup label={algoDef.taskType === "classification" ? "Categorical / Discrete (Recommended)" : "Categorical"}>
+                  {columns.filter(isCategoricalCol).map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name} ({c.unique_count} classes)
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label={algoDef.taskType === "regression" ? "Numeric / Continuous (Recommended)" : "Numeric / Continuous"}>
+                  {columns.filter((c) => !isCategoricalCol(c)).map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name} ({c.dtype})
+                    </option>
+                  ))}
+                </optgroup>
+              </>
+            ) : (
+              availableCols.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))
+            )}
           </select>
+          {targetValidationError && (
+            <div style={{
+              marginTop: 6,
+              fontSize: "0.72rem",
+              color: "rgba(239, 68, 68, 0.95)",
+              background: "rgba(239, 68, 68, 0.08)",
+              border: "1px solid rgba(239, 68, 68, 0.25)",
+              borderRadius: 6,
+              padding: "6px 8px",
+              lineHeight: 1.35,
+            }}>
+              ⚠️ {targetValidationError}
+            </div>
+          )}
         </div>
 
         <div className="divider" />
@@ -411,15 +628,15 @@ function PlaygroundInner() {
         {algorithm === "linear_regression" && (
           <div>
             <div className="label">Method</div>
-            <div style={{ display: "flex", gap: 6 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
               {(["gradient_descent", "normal_equation"] as const).map((m) => (
                 <button key={m}
                   className={`btn btn-ghost${method === m ? " active" : ""}`}
-                  style={{ flex: 1, fontSize: "0.7rem", padding: "6px 8px",
+                  style={{ width: "100%", fontSize: "0.75rem", padding: "7px 10px", justifyContent: "center",
                     borderColor: method === m ? "var(--color-brand-500)" : undefined,
                     color: method === m ? "var(--color-brand-300)" : undefined }}
                   onClick={() => setMethod(m)} disabled={streaming}>
-                  {m === "gradient_descent" ? "GD" : "NE"}
+                  {m === "gradient_descent" ? "Gradient Descent" : "Normal Equation"}
                 </button>
               ))}
             </div>
@@ -533,9 +750,14 @@ function PlaygroundInner() {
         <button
           id="btn-train"
           className={`btn btn-primary${streaming ? " pulse-glow" : ""}`}
-          style={{ width: "100%" }}
+          style={{
+            width: "100%",
+            opacity: (targetValidationError || !features.length || !target) ? 0.6 : 1,
+            cursor: (targetValidationError || !features.length || !target) ? "not-allowed" : undefined,
+          }}
           onClick={handleStart}
-          disabled={!versionId || !features.length || !target || streaming || starting}
+          disabled={!versionId || !features.length || !target || streaming || starting || !!targetValidationError}
+          title={targetValidationError ?? (features.length === 0 ? "Select at least 1 feature" : undefined)}
         >
           {starting ? "Starting…" : streaming ? "Training…" : "▶ Train"}
         </button>
@@ -547,7 +769,22 @@ function PlaygroundInner() {
             <span className={`status-dot ${stream.status}`} />
             {stream.status === "streaming" && `${stream.steps.length} steps`}
             {stream.status === "complete"  && "Complete ✓"}
-            {stream.status === "error"     && stream.errorMessage}
+            {stream.status === "error"     && "Training failed"}
+          </div>
+        )}
+
+        {/* Error notification */}
+        {(trainingError || (stream.status === "error" && stream.errorMessage)) && (
+          <div style={{
+            color: "rgba(239, 68, 68, 0.95)",
+            fontSize: "0.76rem",
+            background: "rgba(239, 68, 68, 0.08)",
+            border: "1px solid rgba(239, 68, 68, 0.25)",
+            borderRadius: 6,
+            padding: "8px 10px",
+            lineHeight: 1.4,
+          }}>
+            {trainingError ?? stream.errorMessage}
           </div>
         )}
       </aside>

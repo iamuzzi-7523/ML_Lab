@@ -58,6 +58,61 @@ class PreprocessingPipeline:
         X_raw = df[features].copy()
         y_raw = df[target].copy()
 
+        # Validate numeric features before conversion
+        for col in features:
+            if not pd.api.types.is_numeric_dtype(X_raw[col]):
+                try:
+                    X_raw[col] = pd.to_numeric(X_raw[col])
+                except Exception:
+                    raise ValueError(f"Feature column '{col}' contains non-numeric data and cannot be used for training.")
+
+        # Validate numeric target for regression
+        is_regression = (
+            cfg.get("task_type") == "regression"
+            or cfg.get("algorithm") == "linear_regression"
+        )
+        if is_regression:
+            if not pd.api.types.is_numeric_dtype(y_raw):
+                try:
+                    y_raw = pd.to_numeric(y_raw)
+                except Exception:
+                    raise ValueError(f"Target column '{target}' contains non-numeric data but regression requires numeric values.")
+
+        is_classification = (
+            cfg.get("task_type") == "classification"
+            or cfg.get("algorithm") in ("decision_tree", "naive_bayes", "knn", "logistic_regression")
+        )
+        if is_classification:
+            # Check if target is continuous float
+            if pd.api.types.is_float_dtype(y_raw):
+                valid_y = y_raw.dropna()
+                unique_vals = valid_y.unique()
+                has_non_integers = any(not float(v).is_integer() for v in unique_vals if pd.notna(v))
+                is_continuous = (
+                    len(unique_vals) > 25
+                    or (has_non_integers and len(unique_vals) > 10)
+                    or (has_non_integers and len(unique_vals) > 3 and len(unique_vals) / max(len(valid_y), 1) > 0.25)
+                )
+                if is_continuous:
+                    cat_cols = [
+                        c for c in df.columns
+                        if c != target and (not pd.api.types.is_numeric_dtype(df[c]) or df[c].nunique() <= 25)
+                    ]
+                    rec_msg = f" such as '{cat_cols[0]}'" if cat_cols else ""
+                    raise ValueError(
+                        f"Target column '{target}' contains continuous float values ({len(unique_vals)} unique values). "
+                        f"Classification algorithms ({cfg.get('algorithm', 'classifier')}) require discrete class labels. "
+                        f"Please select a categorical target{rec_msg} or switch to Linear Regression."
+                    )
+                # If target is discrete float (e.g. 0.0, 1.0, 2.0 or 0.5, 1.5), convert to discrete strings
+                if not has_non_integers:
+                    y_raw = y_raw.map(lambda v: str(int(v)) if pd.notna(v) and float(v).is_integer() else (str(v) if pd.notna(v) else np.nan))
+                else:
+                    y_raw = y_raw.map(lambda v: str(v) if pd.notna(v) else np.nan)
+            elif not pd.api.types.is_string_dtype(y_raw) and not pd.api.types.is_object_dtype(y_raw):
+                # Integer or boolean target for classification (e.g., 0, 1) -> ensure discrete string representation
+                y_raw = y_raw.map(lambda v: str(v) if pd.notna(v) else np.nan)
+
         # Detect target type: numeric (regression) vs categorical (classification)
         _y_numeric = pd.api.types.is_numeric_dtype(y_raw)
 

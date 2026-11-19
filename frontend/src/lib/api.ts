@@ -28,13 +28,15 @@ export const api = {
   loadSample: (key: string) =>
     request<LoadedDataset>(`/api/datasets/samples/${key}/load`, { method: "POST" }),
 
-  uploadDataset: (file: File) => {
+  uploadDataset: async (file: File) => {
     const form = new FormData();
     form.append("file", file);
-    return fetch("/api/datasets/upload", { method: "POST", body: form }).then((r) => {
-      if (!r.ok) throw new Error(`Upload failed: ${r.statusText}`);
-      return r.json() as Promise<LoadedDataset>;
-    });
+    const res = await fetch("/api/datasets/upload", { method: "POST", body: form });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail ?? `Upload failed: HTTP ${res.status}`);
+    }
+    return res.json() as Promise<LoadedDataset>;
   },
 
   previewDataset: (versionId: string, n = 50) =>

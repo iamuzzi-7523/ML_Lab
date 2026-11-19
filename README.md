@@ -1,176 +1,234 @@
 # MLLab — Interactive Machine Learning Playground
 
-A hands-on, visual ML learning tool. Train real algorithms **from scratch**, watch them learn step-by-step, and probe the trained model — all in your browser.
+[![Tests](https://img.shields.io/badge/pytest-114%20passed-success)](https://github.com/iamuzzi-7523/ML_Lab)
+[![Next.js](https://img.shields.io/badge/Next.js-16.4-black)](https://nextjs.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688)](https://fastapi.tiangolo.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-![MLLab Screenshot](docs/screenshot.png)
+**MLLab** is a hands-on, full-stack visual educational environment designed to de-mystify classical machine learning algorithms. Instead of treating machine learning models as black boxes with opaque `.fit()` calls, MLLab implements every algorithm **from scratch using pure NumPy**, exposes every parameter update step-by-step via Server-Sent Events (SSE), and renders dynamic, interactive visualizers in real time.
+
+Repository: **[https://github.com/iamuzzi-7523/ML_Lab](https://github.com/iamuzzi-7523/ML_Lab)**
 
 ---
 
-## Features
+## Key Highlights
 
-| | |
-|---|---|
-| 📊 **5 algorithms** | Linear Regression, Logistic Regression, KNN, Decision Tree, Gaussian Naive Bayes |
-| 🎬 **Live visualisation** | Decision boundaries, loss curves, Gaussian PDFs, BFS tree growth |
-| ⏯ **Step-by-step replay** | Scrub through every gradient descent step or tree split |
-| 🖱 **Click-to-probe** | Click anywhere on the canvas to instantly classify a point |
-| 📁 **Your own data** | Upload any CSV or pick a built-in sample dataset |
-| 🔬 **No black boxes** | Every algorithm is hand-coded in NumPy — no scikit-learn estimators |
+- **5 Fundamental ML Algorithms Implemented From Scratch**:
+  - **Linear Regression**: Ordinary Least Squares via Batch Gradient Descent & analytical Normal Equation.
+  - **Logistic Regression**: Binary classification with Sigmoid probability link, Log-Loss (Binary Cross-Entropy), and gradient updates.
+  - **K-Nearest Neighbours (KNN)**: Non-parametric instance-based classification with Euclidean metric and plurality voting.
+  - **Decision Tree**: CART algorithm supporting Gini Impurity and Shannon Entropy with step-by-step BFS tree growth.
+  - **Gaussian Naive Bayes**: Generative probabilistic classification with log-likelihoods, variance smoothing, and continuous normal PDF modeling.
+- **Algorithm Knowledge Hub & Comparison Matrix (`/algorithms`)**:
+  - Detailed catalog breaking down core intuition, mathematical formulation, hyperparameters, sweet spots, and trade-offs.
+  - **1-Click Side-by-Side Algorithm Comparison Tool**: Instantly contrast any two algorithms across model paradigm, task type, target requirements, linearity, scaling sensitivity, outlier robustness, and computational complexity.
+  - **When to Use What**: Interactive selection framework and compatibility cheat sheet.
+- **Real-Time Visual Canvas Engine**:
+  - Animated regression lines with dynamic vertical residual tracking.
+  - 3D Cost Surface contour maps with gradient descent trajectories.
+  - 2D Decision boundary canvases with confidence shading and Voronoi partitions.
+  - Interactive Probe Tool: Click anywhere on canvas to classify test coordinates and inspect nearest neighbours.
+  - BFS Decision Tree interactive node graph explorer.
+  - Gaussian PDF curve visualizers per feature across classes.
+- **Step-by-Step Training Replay**:
+  - Scrub forward and backward through training iterations or tree split levels.
+- **Dataset Lab & Anti-Leakage Preprocessing**:
+  - Upload custom CSV datasets or generate synthetic benchmark datasets (linear trends, moons, circles, blobs, clusters).
+  - Train/test splitting with rigorous leakage prevention (scalers fitted exclusively on training folds).
+- **Persistent Experiment Tracking**:
+  - SQLite database storing every training run, hyperparameter configuration, step history, and evaluation metrics (MSE, $R^2$, Accuracy, Precision, Recall, F1, Confusion Matrix).
 
 ---
 
 ## Tech Stack
 
-**Backend** — Python / FastAPI / NumPy / SQLite / Server-Sent Events  
-**Frontend** — Next.js 16 / TypeScript / Vanilla CSS / HTML5 Canvas
+| Component | Technologies |
+|-----------|-------------|
+| **Backend API** | Python 3.11+, FastAPI, NumPy, Pandas, SQLAlchemy (asyncio), SQLite, aiosqlite, Alembic |
+| **Streaming Engine** | Server-Sent Events (SSE) via Starlette `StreamingResponse` |
+| **Frontend UI** | Next.js 16 (App Router), TypeScript, Tailwind CSS, HTML5 Canvas API |
+| **Math & Data Viz** | KaTeX, Recharts, Custom D3-inspired Canvas Renderers |
+| **Testing** | Pytest, pytest-asyncio, HTTPX (114 automated unit & integration tests) |
 
 ---
 
 ## Quick Start
 
-### Prerequisites
+### System Prerequisites
 
-| Tool | Minimum version |
-|------|----------------|
-| Python | 3.11 |
-| Node.js | 18 |
-| npm | 9 |
+- **Python**: 3.11 or newer (Python 3.11, 3.12, 3.13 supported)
+- **Node.js**: 18.0 or newer
+- **npm**: 9.0 or newer
+- **Git**
 
-### 1 — Clone
+---
 
+### Method 1: One-Click Startup (Recommended)
+
+#### On Windows:
+Double-click `start_mllab.bat` in the project root, or execute:
+```cmd
+start_mllab.bat
+```
+*The batch script automatically verifies your environment, creates `venv/` if missing, installs Python dependencies, runs `npm install` if needed, starts both the backend and frontend in synchronized terminal windows, and opens `http://localhost:3000` in your default browser.*
+
+#### On Linux / macOS:
 ```bash
-git clone https://github.com/YOUR_USERNAME/mllab.git
-cd mllab
+chmod +x start_mllab.sh
+./start_mllab.sh
 ```
 
-### 2 — Backend
+---
 
+### Method 2: Manual Step-by-Step Setup
+
+#### 1. Clone the Repository
 ```bash
-# Create and activate virtual environment
+git clone https://github.com/iamuzzi-7523/ML_Lab.git
+cd ML_Lab
+```
+
+#### 2. Backend Setup
+```bash
+# Create and activate Python virtual environment
 python -m venv venv
 
 # Windows
 venv\Scripts\activate
-# macOS / Linux
+# Linux / macOS
 source venv/bin/activate
 
-# Install dependencies
+# Install backend dependencies
+pip install --upgrade pip
 pip install -r backend/requirements.txt
 
-# Start the API server
+# Start the FastAPI backend
 cd backend
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
+- API Base URL: `http://127.0.0.1:8000`
+- Interactive Swagger Documentation: `http://127.0.0.1:8000/docs`
+- ReDoc Documentation: `http://127.0.0.1:8000/redoc`
 
-The API is now running at **http://localhost:8000**  
-Interactive docs: **http://localhost:8000/docs**
-
-### 3 — Frontend
-
+#### 3. Frontend Setup (New Terminal)
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-
-Open **http://localhost:3000** in your browser.
-
-### Windows one-click launcher
-
-```
-double-click start_mllab.bat
-```
-
-> **First run:** the script expects `venv\` in the project root (created in step 2 above).
+- Web Application: `http://localhost:3000`
 
 ---
 
 ## Project Structure
 
 ```
-mllab/
+ML_Lab/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI application
-│   │   ├── models/              # SQLite ORM models
-│   │   ├── routers/             # API route handlers
-│   │   ├── algorithms/          # ML implementations (from scratch)
-│   │   │   ├── linear_regression.py
-│   │   │   ├── logistic_regression.py
-│   │   │   ├── knn.py
-│   │   │   ├── decision_tree.py
-│   │   │   └── naive_bayes.py
-│   │   ├── preprocessing/       # Feature scaling, encoding
-│   │   └── training/            # SSE streaming trainer base classes
-│   ├── tests/                   # pytest suite (109 tests)
-│   └── requirements.txt
+│   │   ├── api/                     # FastAPI route endpoints
+│   │   │   ├── datasets.py          # Upload, inspect, sample datasets
+│   │   │   ├── experiments.py       # Experiment history & configs
+│   │   │   ├── runs.py              # Run logs & metric retrieval
+│   │   │   └── training.py          # SSE streaming training endpoints
+│   │   ├── core/                    # App configuration & DB engine
+│   │   ├── ml/                      # Hand-crafted ML algorithms (from scratch)
+│   │   │   ├── base.py              # BaseEstimator abstract protocol
+│   │   │   ├── cost_surface.py      # 3D parameter loss grid generators
+│   │   │   ├── decision_tree.py     # CART tree induction (Gini/Entropy)
+│   │   │   ├── knn.py               # K-Nearest Neighbours & Euclidean mesh
+│   │   │   ├── linear_regression.py # Gradient Descent & Normal Eq
+│   │   │   ├── logistic_regression.py # Binary Cross-Entropy GD
+│   │   │   ├── metrics.py           # MSE, R2, Accuracy, F1, Confusion Matrix
+│   │   │   └── naive_bayes.py       # Gaussian Naive Bayes & PDF curves
+│   │   ├── models/                  # SQLAlchemy ORM models
+│   │   ├── preprocessing/           # Leak-free scalers & train/test splitters
+│   │   ├── schemas/                 # Pydantic validation schemas
+│   │   ├── services/                # Business logic services
+│   │   └── main.py                  # Application entry point
+│   ├── scripts/                     # Seeders & synthetic data generators
+│   ├── tests/                       # Comprehensive pytest suite (114 tests)
+│   ├── alembic/                     # Database migrations
+│   └── requirements.txt             # Backend dependencies
 │
 ├── frontend/
-│   └── src/
-│       ├── app/                 # Next.js pages (datasets, playground, experiments)
-│       ├── components/
-│       │   ├── visualizers/     # Canvas renderers (regression, classification)
-│       │   ├── training/        # Replay controls, step annotations
-│       │   ├── math/            # Live math panel
-│       │   └── ui/              # Shared UI (tooltips, labels)
-│       ├── hooks/               # useTrainingStream, useReplay
-│       ├── lib/                 # Typed API client
-│       └── types/               # TypeScript interfaces
+│   ├── src/
+│   │   ├── app/
+│   │   │   ├── algorithms/          # Algorithm Guide & 2-Model Comparison Matrix
+│   │   │   ├── datasets/            # Dataset upload, column viewer & stats
+│   │   │   ├── experiments/         # Saved run history & metric tables
+│   │   │   ├── playground/          # Main interactive training canvas
+│   │   │   ├── globals.css          # Design system & dark mode tokens
+│   │   │   └── layout.tsx           # Global sidebar navigation
+│   │   ├── components/
+│   │   │   ├── layout/              # Sidebar & navigation
+│   │   │   ├── math/                # KaTeX formula rendering & derivation
+│   │   │   ├── training/            # Step annotations & replay slider
+│   │   │   ├── ui/                  # Tooltips, parameter badges, modals
+│   │   │   └── visualizers/         # 2D Canvas & SVG visualizer modules
+│   │   │       ├── classification/  # KNN, Logistic, Tree & Naive Bayes panels
+│   │   │       └── regression/      # Residuals, loss curve & cost surface
+│   │   ├── hooks/                   # useTrainingStream (SSE), useReplay
+│   │   ├── lib/                     # Typed REST & streaming API client
+│   │   └── types/                   # Unified TypeScript definitions
+│   └── package.json
 │
-├── start_mllab.bat              # Windows one-click launcher
+├── start_mllab.bat                  # Windows one-click automated launcher
+├── start_mllab.sh                   # Linux / macOS automated launcher
 └── README.md
 ```
 
 ---
 
-## Algorithms
+## Algorithm Architecture Reference
 
-All algorithms are implemented **without** scikit-learn estimators.
+| Algorithm | Task | Target Variable | Linearity | Feature Scaling | Training Complexity | Inference Complexity |
+|-----------|------|-----------------|-----------|-----------------|---------------------|----------------------|
+| **Linear Regression** | Regression | Continuous Numerical | Strictly Linear | Required for GD | $O(\text{iters} \cdot m \cdot d)$ | $O(d)$ |
+| **Logistic Regression** | Classification | Discrete Binary (0 or 1) | Linear Boundary | Required for GD | $O(\text{iters} \cdot m \cdot d)$ | $O(d)$ |
+| **K-Nearest Neighbours** | Classification | Discrete Multi/Binary | Non-Linear (Voronoi) | Critical / Mandatory | $O(1)$ (Lazy) | $O(m \cdot d)$ |
+| **Decision Tree** | Classification | Discrete Multi/Binary | Non-Linear (Orthogonal) | Invariant (Not required) | $O(d \cdot m \log m)$ | $O(\text{depth})$ |
+| **Gaussian Naive Bayes** | Classification | Discrete Multi/Binary | Non-Linear / Quadratic | Invariant | $O(m \cdot d)$ (Single pass) | $O(C \cdot d)$ |
 
-| Algorithm | Key features |
-|-----------|-------------|
-| **Linear Regression** | Gradient descent + normal equation; live loss curve |
-| **Logistic Regression** | Binary GD with BCE loss; live decision boundary line |
-| **K-Nearest Neighbours** | Euclidean distance, brute-force; confidence-shaded boundary |
-| **Decision Tree** | CART with Gini / Entropy; incremental BFS tree visualisation |
-| **Gaussian Naive Bayes** | Log-space, var-smoothing; per-class PDF curves |
-
----
-
-## Running Tests
-
-```bash
-cd backend
-pytest tests/ -v
-```
-
-Expected: **109 tests passing**.
+Visit the in-app **Algorithm Knowledge Hub** at `http://localhost:3000/algorithms` for the interactive 1-click side-by-side comparison matrix.
 
 ---
 
-## Environment Variables
+## Running Automated Tests
 
-No environment variables are required for local development. Everything runs on localhost out of the box.
-
-If you deploy to a server, you may want to set:
+Run the full backend test suite with Pytest:
 
 ```bash
-# backend/.env  (copy from .env.example)
-DATABASE_URL=sqlite:///./mllab.db
-CORS_ORIGINS=http://localhost:3000
+# From the repository root with venv activated:
+pytest backend/tests -v
 ```
+
+All **114 automated tests** verify:
+- Exact mathematical correctness against scikit-learn references.
+- Leak-free train/test preprocessing pipelines.
+- Edge cases: constant variance, tie-breaking, empty subsets, zero learning rates.
+- SSE streaming payloads and step-by-step state preservation.
+
+---
+
+## Contributors
+
+- **Mohammed Uzair** ([@iamuzzi-7523](https://github.com/iamuzzi-7523)) — *Creator & Lead Developer*
+- **Mohammed Adnan** ([@Mohammed-Adnan7](https://github.com/Mohammed-Adnan7) · `mohammedadnand768@gmail.com`) — *Contributor*
 
 ---
 
 ## Contributing
 
-1. Fork the repo
-2. Create a feature branch: `git checkout -b feature/my-feature`
-3. Run the test suite: `pytest tests/ -v`
-4. Open a pull request
+1. Fork the repository `https://github.com/iamuzzi-7523/ML_Lab`.
+2. Create your feature branch (`git checkout -b feature/new-visualizer`).
+3. Commit your changes (`git commit -m 'feat: add support for polynomial regression'`).
+4. Ensure all tests pass (`pytest backend/tests`).
+5. Push to the branch (`git push origin feature/new-visualizer`).
+6. Open a Pull Request.
 
 ---
 
 ## License
 
-MIT — see [LICENSE](LICENSE) for details.
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.

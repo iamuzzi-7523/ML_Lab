@@ -6,6 +6,7 @@ const NAV = [
   { href: "/",            icon: "⬡",  label: "Home"        },
   { href: "/datasets",    icon: "⊞",  label: "Dataset Lab" },
   { href: "/playground",  icon: "⚗",  label: "Playground"  },
+  { href: "/algorithms",  icon: "◈",  label: "Algorithms"  },
   { href: "/experiments", icon: "⊟",  label: "Experiments" },
 ];
 
@@ -72,8 +73,8 @@ export default function Sidebar() {
           color: "var(--color-text-muted)",
           lineHeight: 1.5,
         }}>
-          <span className="badge badge-blue" style={{ marginBottom: 6 }}>Phase 1</span><br />
-          Linear Regression &amp; Gradient Descent
+          <span className="badge badge-blue" style={{ marginBottom: 6 }}>Full Suite</span><br />
+          Regression &amp; Classification
         </div>
       </div>
     </aside>

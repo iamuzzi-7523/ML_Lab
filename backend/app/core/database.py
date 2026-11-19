@@ -5,7 +5,10 @@ from alembic import command
 import os
 
 # Paths — both async (runtime) and sync (Alembic)
-_DB_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "mllab.db")
+_DB_FILE = os.environ.get(
+    "MLLAB_DB_PATH",
+    os.path.join(os.path.dirname(__file__), "..", "..", "mllab.db")
+)
 DATABASE_URL      = f"sqlite+aiosqlite:///{_DB_FILE}"
 SYNC_DATABASE_URL = f"sqlite:///{_DB_FILE}"
 

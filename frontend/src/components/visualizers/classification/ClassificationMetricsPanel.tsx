@@ -13,21 +13,26 @@ interface Props {
   metrics: ClassificationRunMetrics;
 }
 
-function SplitRow({ label, m }: { label: string; m: ClassificationSplitMetrics }) {
+function SplitRow({ label, m }: { label: string; m?: ClassificationSplitMetrics }) {
+  if (!m) return null;
+  const acc = m.accuracy != null ? (m.accuracy * 100).toFixed(1) + "%" : "—";
+  const macroF1 = m.macro_f1 ?? (m as unknown as Record<string, number>)?.f1_macro;
+  const weightedF1 = m.weighted_f1 ?? (m as unknown as Record<string, number>)?.f1_weighted;
+
   return (
     <tr>
       <td style={{ padding: "6px 10px", color: "var(--color-text-muted)", fontSize: "0.75rem" }}>{label}</td>
       <td style={{ padding: "6px 10px", textAlign: "right", fontFamily: "var(--font-mono)", fontSize: "0.8rem",
         color: "var(--color-brand-300)", fontWeight: 600 }}>
-        {(m.accuracy * 100).toFixed(1)}%
+        {acc}
       </td>
       <td style={{ padding: "6px 10px", textAlign: "right", fontFamily: "var(--font-mono)", fontSize: "0.8rem",
         color: "var(--color-text-secondary)" }}>
-        {m.macro_f1.toFixed(3)}
+        {macroF1 != null ? Number(macroF1).toFixed(3) : "—"}
       </td>
       <td style={{ padding: "6px 10px", textAlign: "right", fontFamily: "var(--font-mono)", fontSize: "0.8rem",
         color: "var(--color-text-muted)" }}>
-        {m.weighted_f1.toFixed(3)}
+        {weightedF1 != null ? Number(weightedF1).toFixed(3) : "—"}
       </td>
     </tr>
   );
@@ -120,11 +125,11 @@ function PerClassTable({ m }: { m: ClassificationSplitMetrics }) {
               <td style={{ padding: "5px 8px", fontFamily: "var(--font-mono)",
                 color: "var(--color-text-secondary)" }}>{pc.label}</td>
               <td style={{ padding: "5px 8px", textAlign: "right", fontFamily: "var(--font-mono)",
-                color: "var(--color-text-secondary)" }}>{pc.precision.toFixed(3)}</td>
+                color: "var(--color-text-secondary)" }}>{pc.precision != null ? pc.precision.toFixed(3) : "—"}</td>
               <td style={{ padding: "5px 8px", textAlign: "right", fontFamily: "var(--font-mono)",
-                color: "var(--color-text-secondary)" }}>{pc.recall.toFixed(3)}</td>
+                color: "var(--color-text-secondary)" }}>{pc.recall != null ? pc.recall.toFixed(3) : "—"}</td>
               <td style={{ padding: "5px 8px", textAlign: "right", fontFamily: "var(--font-mono)",
-                color: "var(--color-brand-300)", fontWeight: 600 }}>{pc.f1.toFixed(3)}</td>
+                color: "var(--color-brand-300)", fontWeight: 600 }}>{pc.f1 != null ? pc.f1.toFixed(3) : "—"}</td>
               <td style={{ padding: "5px 8px", textAlign: "right", fontFamily: "var(--font-mono)",
                 color: "var(--color-text-muted)" }}>{pc.support}</td>
             </tr>

@@ -47,7 +47,7 @@ export default function HomePage() {
           marginBottom: 24,
         }}>
           <span className="status-dot complete" />
-          Phase 1 Live — Linear Regression &amp; Gradient Descent
+          Regression &amp; Classification Suite Live — Linear Reg, Logistic Reg, KNN, Decision Tree, Naive Bayes
         </div>
 
         <h1 style={{
@@ -75,9 +75,12 @@ export default function HomePage() {
           and understand the mathematics at each step.
         </p>
 
-        <div style={{ display: "flex", gap: 14 }}>
-          <Link href="/datasets" className="btn btn-primary" style={{ fontSize: "0.95rem", padding: "11px 28px" }}>
-            Start Experiment →
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+          <Link href="/playground" className="btn btn-primary" style={{ fontSize: "0.95rem", padding: "11px 28px" }}>
+            Open Playground ⚗ →
+          </Link>
+          <Link href="/algorithms" className="btn btn-ghost" style={{ fontSize: "0.95rem", padding: "11px 22px" }}>
+            Explore &amp; Compare Algorithms ◈
           </Link>
           <Link href="/experiments" className="btn btn-ghost" style={{ fontSize: "0.95rem", padding: "11px 22px" }}>
             View Saved Runs

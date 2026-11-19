@@ -55,9 +55,11 @@ class GaussianNaiveBayes(BaseModel):
         self.class_stats_ = {}
         for c in self.classes_:
             X_c = X[y == c]
+            smoothed_var = X_c.var(axis=0) + epsilon
+            smoothed_var = np.maximum(smoothed_var, 1e-15)
             self.class_stats_[c] = {
                 "mean":      X_c.mean(axis=0),
-                "var":       X_c.var(axis=0) + epsilon,   # smoothed — never zero
+                "var":       smoothed_var,   # smoothed — never zero
                 "log_prior": np.log(len(X_c) / n_samples),
             }
 

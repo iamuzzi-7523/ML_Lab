@@ -52,11 +52,25 @@ class LinearRegressionGD(BaseModel, StepwiseTrainer):
         for step in range(self.iterations):
             theta_before = self.theta.copy()
             loss_before  = self._cost(X_b, y)
+
+            # Divergence guard
+            if not np.isfinite(loss_before):
+                return
+
             gradient     = self._gradient(X_b, y)
+            if not np.all(np.isfinite(gradient)):
+                return
 
-            self.theta   = self.theta - self.lr * gradient  # parameter update
+            new_theta    = self.theta - self.lr * gradient  # parameter update
+            if not np.all(np.isfinite(new_theta)):
+                return
 
+            self.theta   = new_theta
             loss_after   = self._cost(X_b, y)
+            if not np.isfinite(loss_after):
+                self.theta = theta_before
+                return
+
             theta_after  = self.theta.copy()
 
             state = {

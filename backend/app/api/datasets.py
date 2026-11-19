@@ -57,7 +57,7 @@ async def upload_dataset(
         raise HTTPException(400, "File exceeds 10 MB size limit.")
     try:
         dataset, version = await store_upload(db, file.filename, csv_bytes)
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
         raise HTTPException(400, str(exc))
     return {
         "id":         dataset.id,

@@ -41,6 +41,9 @@ class ClassificationMetrics:
         d = asdict(self)
         # Convert numpy types to Python native
         d["class_labels"] = [str(l) for l in self.class_labels]
+        # Frontend compatibility aliases
+        d["macro_f1"] = float(self.f1_macro) if self.f1_macro is not None else 0.0
+        d["weighted_f1"] = float(self.f1_weighted) if self.f1_weighted is not None else 0.0
         return d
 
 
@@ -72,13 +75,13 @@ def compute_classification_metrics(
         confusion_matrix as sk_confusion_matrix,
     )
 
-    y_true = np.asarray(y_true)
-    y_pred = np.asarray(y_pred)
+    y_true = np.asarray([str(x) for x in y_true])
+    y_pred = np.asarray([str(x) for x in y_pred])
 
     if class_labels is None:
         class_labels = sorted(set(y_true.tolist()) | set(y_pred.tolist()))
-    class_labels = sorted(class_labels)
-    labels_str   = [str(l) for l in class_labels]
+    class_labels = sorted([str(l) for l in class_labels])
+    labels_str   = class_labels
 
     acc = float(accuracy_score(y_true, y_pred))
 

@@ -48,7 +48,7 @@ export default function LogisticCanvas({
           label: String((r as (string|number)[])[it]),
         })).filter((p) => isFinite(p.x0) && isFinite(p.x1))
       );
-    }).catch(console.error);
+    }).catch((e) => console.warn("Failed to preview logistic data:", e));
   }, [versionId, features, target]);
 
   // Load metrics once complete
@@ -57,7 +57,7 @@ export default function LogisticCanvas({
     api.getRun(runId).then((run) => {
       const m = run.final_metrics as ClassificationRunMetrics | null;
       if (m?.task_type === "classification") setMetrics(m);
-    }).catch(console.error);
+    }).catch((e) => console.warn("Failed to load logistic run metrics:", e));
   }, [runId, isComplete]);
 
   // Draw canvas

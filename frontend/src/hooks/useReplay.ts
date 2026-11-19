@@ -32,6 +32,7 @@ export function useReplay(steps: unknown[]): UseReplayReturn {
   const intervalRef                   = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const total = steps.length;
+  const prevTotalRef = useRef(0);
 
   // Auto-advance when playing
   useEffect(() => {
@@ -51,11 +52,16 @@ export function useReplay(steps: unknown[]): UseReplayReturn {
     };
   }, [playing, speed, total]);
 
-  // Reset when new steps arrive
+  // Track steps: follow live stream when training, reset on new run
   useEffect(() => {
-    setCurrentStep(0);
-    setPlaying(false);
-  }, [steps]);
+    if (total === 0) {
+      setCurrentStep(0);
+      setPlaying(false);
+    } else if (total > prevTotalRef.current && !playing) {
+      setCurrentStep(total - 1);
+    }
+    prevTotalRef.current = total;
+  }, [steps, total, playing]);
 
   const goFirst  = useCallback(() => { setPlaying(false); setCurrentStep(0); }, []);
   const goPrev   = useCallback(() => { setPlaying(false); setCurrentStep((p) => Math.max(0, p - 1)); }, []);

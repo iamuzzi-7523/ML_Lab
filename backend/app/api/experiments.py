@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.core.database import get_session
+from app.models.dataset import DatasetVersion
 from app.models.experiment import Experiment
 from app.schemas.experiment import ExperimentCreate, ExperimentOut
 
@@ -19,6 +20,13 @@ async def create_experiment(
     db: AsyncSession = Depends(get_session),
 ):
     """Create a new experiment record."""
+    # Verify dataset version exists
+    dv_res = await db.execute(
+        select(DatasetVersion).where(DatasetVersion.id == body.dataset_version_id)
+    )
+    if dv_res.scalar_one_or_none() is None:
+        raise HTTPException(404, f"Dataset version '{body.dataset_version_id}' not found.")
+
     configuration = json.dumps({
         "method": body.method,
         "preprocessing": {
@@ -26,6 +34,8 @@ async def create_experiment(
             "target":           body.target,
             "scaling":          body.parameters.get("scaling", "none"),
             "missing_strategy": body.parameters.get("missing_strategy", "median"),
+            "task_type":        body.task_type,
+            "algorithm":        body.algorithm,
             "split": {
                 "train":      body.split.train,
                 "validation": body.split.validation,

@@ -140,7 +140,7 @@ export default function DecisionTreeCanvas({ steps, currentStep, runId, isComple
     api.getRun(runId).then((run) => {
       const m = run.final_metrics as ClassificationRunMetrics | null;
       if (m?.task_type === "classification") setMetrics(m);
-    }).catch(console.error);
+    }).catch((e) => console.warn("Failed to fetch run metrics:", e));
   }, [runId, isComplete]);
 
   const nodes    = useMemo(() => buildNodes(steps, currentStep), [steps, currentStep]);
@@ -160,7 +160,7 @@ export default function DecisionTreeCanvas({ steps, currentStep, runId, isComple
             {((acc ?? 0) * 100).toFixed(1)}%
           </strong></span>
           <span>Val acc: <strong style={{ color: "var(--color-text-secondary)" }}>
-            {(metrics.validation.accuracy * 100).toFixed(1)}%
+            {metrics.validation?.accuracy != null ? (metrics.validation.accuracy * 100).toFixed(1) + "%" : "—"}
           </strong></span>
           <span style={{ color: "var(--color-text-muted)" }}>Nodes: {nodes.length}</span>
         </div>

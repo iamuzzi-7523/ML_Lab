@@ -227,6 +227,22 @@ class DecisionTreeClassifier(BaseModel, StepwiseTrainer):
                         f"Reduce max_depth for a fully visible tree."
                     ),
                 }
+                # Drain remaining queued nodes so tree structure is complete and valid
+                queue.appendleft(node)  # re-add current unexpanded node
+                while queue:
+                    rem = queue.popleft()
+                    rem_id = rem["node_id"]
+                    y_rem = y[rem["X_idx"]]
+                    tree_nodes[rem_id] = {
+                        "node_id":        rem_id,
+                        "parent_id":      rem["parent_id"],
+                        "is_left_child":  rem["is_left_child"],
+                        "is_leaf":        True,
+                        "predicted_class": _majority_class(y_rem),
+                        "class_counts":   _class_counts(y_rem),
+                        "depth":          rem["depth"],
+                        "n_samples":      len(y_rem),
+                    }
                 break
 
             current_impurity = impurity(y_node)

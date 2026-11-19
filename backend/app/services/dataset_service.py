@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
 import pandas as pd
+from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -24,7 +26,7 @@ _SAMPLE_DIR = _DATA_DIR / "samples"
 _UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 SAMPLE_DATASETS = {
-    # ── Regression ────────────────────────────────────────────────────────
+    # ── Linear Regression ───────────────────────────────────────────────────
     "study_hours": {
         "name":        "Study Hours vs Marks",
         "description": "80 students — study hours → exam marks (linear relationship)",
@@ -37,23 +39,124 @@ SAMPLE_DATASETS = {
         "file":        "linear_simple.csv",
         "task_type":   "regression",
     },
-    # ── Classification ────────────────────────────────────────────────────
-    "two_moons": {
-        "name":        "Two Moons",
-        "description": "200 points — two interleaving half-circles (binary classification)",
-        "file":        "two_moons.csv",
+    "student_performance": {
+        "name":        "Student Exam Performance (35 rows)",
+        "description": "Study hours, attendance, practice tests → final score",
+        "file":        "small_student_performance.csv",
+        "task_type":   "regression",
+    },
+    "salary_experience": {
+        "name":        "Salary vs Experience (30 rows)",
+        "description": "Years of experience, age, education → salary",
+        "file":        "small_salary_experience.csv",
+        "task_type":   "regression",
+    },
+    "real_estate_valuation": {
+        "name":        "Real Estate Valuation (414 rows)",
+        "description": "House age, distance to MRT, stores → unit price",
+        "file":        "benchmark_real_estate_valuation.csv",
+        "task_type":   "regression",
+    },
+    "synthetic_housing": {
+        "name":        "Synthetic Housing Prices (500 rows)",
+        "description": "Area, bedrooms, neighborhood score → sale price",
+        "file":        "synthetic_housing_prices.csv",
+        "task_type":   "regression",
+    },
+
+    # ── Decision Tree ───────────────────────────────────────────────────────
+    "loan_approval": {
+        "name":        "Loan Approval (36 rows)",
+        "description": "Credit score, income, debt ratio → Approved/Denied",
+        "file":        "small_loan_approval.csv",
         "task_type":   "classification",
     },
-    "iris": {
-        "name":        "Iris",
-        "description": "150 samples, 4 features, 3 species (multi-class)",
-        "file":        "iris.csv",
+    "iris_multiclass": {
+        "name":        "Iris Multi-Class (45 rows)",
+        "description": "Sepal & petal dimensions → Setosa, Versicolor, Virginica",
+        "file":        "small_iris_multiclass.csv",
+        "task_type":   "classification",
+    },
+    "wine_cultivars": {
+        "name":        "Wine Cultivars (178 rows)",
+        "description": "Alcohol, malic acid, flavonoids, color → 3 Cultivars",
+        "file":        "benchmark_wine_cultivars.csv",
+        "task_type":   "classification",
+    },
+    "orthogonal_regions": {
+        "name":        "Orthogonal Spatial Zones (600 rows)",
+        "description": "2D coordinates + sensor flux → 4 quadrant zones",
+        "file":        "synthetic_orthogonal_regions.csv",
+        "task_type":   "classification",
+    },
+
+    # ── Naive Bayes ─────────────────────────────────────────────────────────
+    "medical_screening": {
+        "name":        "Medical Screening (40 rows)",
+        "description": "Glucose, insulin, BMI, blood pressure → Normal vs Diabetic",
+        "file":        "small_medical_screening.csv",
+        "task_type":   "classification",
+    },
+    "sensor_quality": {
+        "name":        "Sensor Quality (45 rows)",
+        "description": "Temperature, vibration, pressure → Grade A, B, C",
+        "file":        "small_sensor_quality.csv",
+        "task_type":   "classification",
+    },
+    "pima_diabetes": {
+        "name":        "Pima Indians Diabetes (768 rows)",
+        "description": "8 clinical features → Positive vs Negative outcome",
+        "file":        "benchmark_pima_diabetes.csv",
+        "task_type":   "classification",
+    },
+    "gaussian_signals": {
+        "name":        "Gaussian Signal Sources (450 rows)",
+        "description": "Signal Alpha, Beta, Gamma → Source 1, 2, 3",
+        "file":        "synthetic_gaussian_signals.csv",
+        "task_type":   "classification",
+    },
+
+    # ── Logistic Regression & KNN ───────────────────────────────────────────
+    "exam_admission": {
+        "name":        "Exam Admission (32 rows)",
+        "description": "Exam 1 & Exam 2 scores → Admitted vs Rejected",
+        "file":        "small_exam_admission.csv",
+        "task_type":   "classification",
+    },
+    "customer_churn": {
+        "name":        "Customer Churn (40 rows)",
+        "description": "Tenure, monthly charges, tickets → Retained vs Churned",
+        "file":        "small_customer_churn.csv",
         "task_type":   "classification",
     },
     "breast_cancer": {
-        "name":        "Breast Cancer (Wisconsin)",
-        "description": "569 samples, 10 features — malignant vs benign (binary)",
-        "file":        "breast_cancer.csv",
+        "name":        "Breast Cancer Wisconsin (569 rows)",
+        "description": "Cell nuclei characteristics → Benign vs Malignant",
+        "file":        "benchmark_breast_cancer.csv",
+        "task_type":   "classification",
+    },
+    "two_moons": {
+        "name":        "Two Moons (200 points)",
+        "description": "Interleaving half-circles for non-linear boundaries",
+        "file":        "two_moons.csv",
+        "task_type":   "classification",
+    },
+    "fitness_membership": {
+        "name":        "Fitness Membership (36 rows)",
+        "description": "Visits per week & months active → Standard vs VIP",
+        "file":        "small_fitness_membership.csv",
+        "task_type":   "classification",
+    },
+    "haberman_survival": {
+        "name":        "Haberman Survival (306 rows)",
+        "description": "Age, operation year, positive nodes → 5yr Survival",
+        "file":        "benchmark_haberman_survival.csv",
+        "task_type":   "classification",
+    },
+    "iris": {
+        "name":        "Iris Standard (150 rows)",
+        "description": "150 samples, 4 features, 3 species (multi-class)",
+        "file":        "iris.csv",
         "task_type":   "classification",
     },
 }
@@ -66,6 +169,46 @@ SAMPLE_DATASETS = {
 
 def _hash_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _sanitize_float(val: float | None) -> float | None:
+    if val is None:
+        return None
+    try:
+        f = float(val)
+        if math.isnan(f) or math.isinf(f):
+            return None
+        return round(f, 4)
+    except (ValueError, TypeError):
+        return None
+
+
+def _resolve_storage_path(stored_path: str) -> str:
+    if not stored_path or not stored_path.strip():
+        return stored_path
+    if os.path.isfile(stored_path):
+        return stored_path
+    fname = Path(stored_path).name
+    if not fname:
+        return stored_path
+    sample_candidate = _SAMPLE_DIR / fname
+    if sample_candidate.is_file():
+        return str(sample_candidate)
+    upload_candidate = _UPLOAD_DIR / fname
+    if upload_candidate.is_file():
+        return str(upload_candidate)
+    # Check Sample Datasets workspace directory and all subdirectories
+    workspace_sample_dirs = [
+        Path(__file__).parent.parent.parent.parent / "Sample Datasets",
+        Path(__file__).parent.parent.parent / "Sample Datasets",
+        Path("Sample Datasets"),
+    ]
+    for sdir in workspace_sample_dirs:
+        if sdir.is_dir():
+            for match in sdir.rglob(fname):
+                if match.is_file():
+                    return str(match.resolve())
+    return stored_path
 
 
 def _profile_df(df: pd.DataFrame) -> tuple[list[dict], dict]:
@@ -89,13 +232,13 @@ def _profile_df(df: pd.DataFrame) -> tuple[list[dict], dict]:
         if pd.api.types.is_numeric_dtype(df[col]):
             desc = df[col].describe()
             col_stats.update({
-                "mean":  round(float(desc["mean"]),  4),
-                "std":   round(float(desc["std"]),   4),
-                "min":   round(float(desc["min"]),   4),
-                "q25":   round(float(desc["25%"]),   4),
-                "q50":   round(float(desc["50%"]),   4),
-                "q75":   round(float(desc["75%"]),   4),
-                "max":   round(float(desc["max"]),   4),
+                "mean": _sanitize_float(desc.get("mean")),
+                "std":  _sanitize_float(desc.get("std")),
+                "min":  _sanitize_float(desc.get("min")),
+                "q25":  _sanitize_float(desc.get("25%")),
+                "q50":  _sanitize_float(desc.get("50%")),
+                "q75":  _sanitize_float(desc.get("75%")),
+                "max":  _sanitize_float(desc.get("max")),
             })
         stats[col] = col_stats
 
@@ -122,14 +265,15 @@ async def _create_version(
     csv_bytes: bytes,
     storage_path: str,
 ) -> DatasetVersion:
-    df = pd.read_csv(storage_path)
+    resolved_path = _resolve_storage_path(storage_path)
+    df = pd.read_csv(resolved_path)
     schema, _ = _profile_df(df)
     version = DatasetVersion(
         dataset_id    = dataset.id,
         content_hash  = _hash_bytes(csv_bytes),
         row_count     = len(df),
         column_schema = json.dumps(schema),
-        storage_path  = storage_path,
+        storage_path  = resolved_path,
     )
     db.add(version)
     await db.flush()
@@ -161,6 +305,10 @@ async def load_sample(
     )
     existing_version = result.scalar_one_or_none()
     if existing_version is not None:
+        resolved_path = _resolve_storage_path(existing_version.storage_path)
+        if not os.path.exists(existing_version.storage_path) or existing_version.storage_path != resolved_path:
+            existing_version.storage_path = resolved_path
+            await db.commit()
         ds_result = await db.execute(
             select(Dataset).where(Dataset.id == existing_version.dataset_id)
         )
@@ -191,11 +339,18 @@ async def store_upload(
         raise ValueError("CSV exceeds the 50,000 row limit.")
 
     # Save to disk
-    safe_name = "".join(c for c in Path(filename).stem if c.isalnum() or c in "_-")
+    stem = Path(filename).stem
+    safe_name = "".join(c for c in stem if c.isalnum() or c in "_-")[:48]
+    if not safe_name:
+        safe_name = "upload"
     dest = str(_UPLOAD_DIR / f"{safe_name}_{uuid4().hex[:8]}.csv")
-    df.to_csv(dest, index=False)
+    try:
+        df.to_csv(dest, index=False)
+    except OSError as exc:
+        raise ValueError(f"Failed to save uploaded file: {exc}") from exc
 
-    dataset = await _get_or_create_dataset(db, Path(filename).stem, "upload")
+    dataset_name = stem[:100] if stem else "upload"
+    dataset = await _get_or_create_dataset(db, dataset_name, "upload")
     version = await _create_version(db, dataset, csv_bytes, dest)
     await db.commit()
     return dataset, version
@@ -203,17 +358,30 @@ async def store_upload(
 
 async def get_preview(version: DatasetVersion, n: int = 50) -> dict:
     """Return first n rows of a dataset version."""
-    df = pd.read_csv(version.storage_path)
+    storage_path = _resolve_storage_path(version.storage_path)
+    if not os.path.isfile(storage_path):
+        raise HTTPException(status_code=404, detail=f"Dataset file not found: {Path(version.storage_path).name}")
+    try:
+        df = pd.read_csv(storage_path)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to read dataset: {str(exc)}")
+    clean_df = df.head(n).replace([float("inf"), float("-inf")], None).fillna("")
     return {
-        "columns": df.columns.tolist(),
-        "rows":    df.head(n).fillna("").values.tolist(),
+        "columns": [str(c) for c in df.columns],
+        "rows":    clean_df.values.tolist(),
         "total_rows": len(df),
     }
 
 
 async def get_profile(version: DatasetVersion) -> dict:
     """Return a rich profile of a dataset version."""
-    df = pd.read_csv(version.storage_path)
+    storage_path = _resolve_storage_path(version.storage_path)
+    if not os.path.isfile(storage_path):
+        raise HTTPException(status_code=404, detail=f"Dataset file not found: {Path(version.storage_path).name}")
+    try:
+        df = pd.read_csv(storage_path)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to read dataset: {str(exc)}")
     schema, stats = _profile_df(df)
     return {
         "row_count":    len(df),

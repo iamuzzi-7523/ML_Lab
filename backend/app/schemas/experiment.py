@@ -1,11 +1,12 @@
 from __future__ import annotations
+import math
 from datetime import datetime
 from typing import Any
 from pydantic import BaseModel, field_validator, model_validator
 
 
 # Algorithms that require exactly 2 features for 2D boundary visualisation
-_BOUNDARY_ALGORITHMS = {"knn", "logistic_regression", "decision_tree"}
+_BOUNDARY_ALGORITHMS = {"knn", "logistic_regression"}
 
 # Valid (algorithm, task_type) combinations
 _ALGORITHM_TASK_TYPES: dict[str, str] = {
@@ -107,6 +108,14 @@ class RunOut(BaseModel):
 
 class PredictRequest(BaseModel):
     x: list[float]
+
+    @field_validator("x")
+    @classmethod
+    def check_finite(cls, v: list[float]) -> list[float]:
+        for val in v:
+            if math.isnan(val) or math.isinf(val):
+                raise ValueError("Input features must be finite numbers")
+        return v
 
 
 class PreprocessStep(BaseModel):

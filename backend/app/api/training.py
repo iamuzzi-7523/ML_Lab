@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import queue as stdlib_queue
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -13,9 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.core.database import get_session
+from app.models.dataset import DatasetVersion
 from app.models.experiment import Experiment, Run
 from app.ml.base import StepwiseTrainer
 from app.schemas.experiment import TrainingRequest
+from app.services.dataset_service import _resolve_storage_path
 from app.services.run_service import build_model, load_splits, persist_run_result
 
 router = APIRouter(tags=["training"])
@@ -84,7 +87,13 @@ async def stream_training(
     task_type = getattr(experiment, "task_type", "regression")
 
     # Build model
-    model = build_model(experiment.algorithm, experiment.method, hp)
+    try:
+        model = build_model(experiment.algorithm, experiment.method, hp)
+    except ValueError as exc:
+        run.status = "error"
+        await db.commit()
+        raise HTTPException(status_code=400, detail=str(exc))
+
     is_stepwise = isinstance(model, StepwiseTrainer)
 
     # Non-stepwise models (KNN, NaiveBayes) still use this endpoint:
@@ -93,8 +102,32 @@ async def stream_training(
     if not is_stepwise:
         pass  # handled in event_generator below
 
+    # Ensure dataset version storage path is valid
+    dv_result = await db.execute(
+        select(DatasetVersion).where(DatasetVersion.id == experiment.dataset_version_id)
+    )
+    version = dv_result.scalar_one_or_none()
+    if version and not os.path.exists(version.storage_path):
+        resolved = _resolve_storage_path(version.storage_path)
+        if resolved != version.storage_path and os.path.exists(resolved):
+            version.storage_path = resolved
+            await db.commit()
+
+    # Ensure task_type and algorithm are in preprocessing config for validation
+    prep = cfg.get("preprocessing", {})
+    if "task_type" not in prep:
+        prep["task_type"] = task_type or "regression"
+    if "algorithm" not in prep:
+        prep["algorithm"] = experiment.algorithm
+    experiment.configuration = json.dumps(cfg)
+
     # Load data splits + pipeline
-    X_train, X_val, X_test, y_train, y_val, y_test, pipeline = await load_splits(experiment, db)
+    try:
+        X_train, X_val, X_test, y_train, y_val, y_test, pipeline = await load_splits(experiment, db)
+    except Exception as exc:
+        run.status = "error"
+        await db.commit()
+        raise HTTPException(status_code=400, detail=f"Data preprocessing failed: {str(exc)}")
 
     # Update run status
     run.status = "training"
@@ -114,9 +147,13 @@ async def stream_training(
                 for state in model.fit_steps(X_train, y_train):
                     tqueue.put({"type": "step", **state})
             else:
-                # Atomic fit (KNN, NaiveBayes) — emit a single training_complete step
+                # Atomic fit (LinearRegressionNE, KNN, NaiveBayes) — emit a single training_complete step
                 model.fit(X_train, y_train)
-                tqueue.put({"type": "step", "step": 0, "message": "fit_complete"})
+                step_payload = {"type": "step", "step": 0, "message": "fit_complete"}
+                if hasattr(model, "theta") and model.theta is not None:
+                    step_payload["theta_after"] = model.theta.tolist()
+                    step_payload["theta_before"] = model.theta.tolist()
+                tqueue.put(step_payload)
         except Exception as exc:
             tqueue.put({"type": "error", "detail": str(exc)})
         finally:
@@ -139,6 +176,8 @@ async def stream_training(
                         task_type=task_type,
                     )
                 except Exception as exc:
+                    run.status = "error"
+                    await db.commit()
                     yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
                     return
                 yield f"data: {json.dumps({'type': 'complete', 'run_id': run_id})}\n\n"

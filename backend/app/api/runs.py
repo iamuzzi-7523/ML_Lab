@@ -83,8 +83,10 @@ async def predict(
     """
     try:
         return await predict_and_explain(run_id, body.x, db)
-    except ValueError as exc:
+    except (ValueError, KeyError, TypeError, IndexError) as exc:
         raise HTTPException(400, str(exc))
+    except Exception as exc:
+        raise HTTPException(400, f"Prediction error: {str(exc)}")
 
 
 @router.post("/{run_id}/cost_surface")
@@ -95,5 +97,7 @@ async def cost_surface(run_id: str, db: AsyncSession = Depends(get_session)):
     """
     try:
         return await get_cost_surface_data(run_id, db)
-    except ValueError as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         raise HTTPException(400, str(exc))
+    except Exception as exc:
+        raise HTTPException(400, f"Cost surface computation failed: {str(exc)}")

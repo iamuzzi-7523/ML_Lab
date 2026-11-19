@@ -20,6 +20,14 @@ def compute_cost_surface(
       "max_cost": float,
     }
     """
+    X = np.asarray(X, dtype=float)
+    if X.ndim == 1:
+        X = X.reshape(-1, 1)
+    if X.ndim != 2 or X.shape[1] != 1:
+        raise ValueError(
+            f"compute_cost_surface requires exactly 1 feature column, got {X.shape[1] if X.ndim == 2 else X.ndim}"
+        )
+
     t0_vals = np.linspace(theta0_range[0], theta0_range[1], resolution)
     t1_vals = np.linspace(theta1_range[0], theta1_range[1], resolution)
     m = len(y)

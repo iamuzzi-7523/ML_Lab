@@ -80,9 +80,18 @@ desktop.ini
 *.gemini
 
 # ── Uploaded / generated data (runtime only) ─────────────────────────────────
-Sample Datasets/
 uploads/
+**/uploads/
+backend/data/uploads/
 
 # ── Project planning docs (personal) ─────────────────────────────────────────
 MLLab_Interactive_ML_Playground_Master_Plan.md
 frontend/AGENTS.md
+
+# ── Course Grading / Temporary Submission Files ─────────────────────────────
+MLLab_Course_Project_Report.*
+Email_Submission_Draft.md
+*.zip
+MLLab_Exportable/
+*.db-shm
+*.db-wal

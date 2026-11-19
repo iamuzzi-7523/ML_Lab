@@ -57,7 +57,7 @@ export default function KNNCanvas({ runId, versionId, features, target, isComple
       })).filter((p) => isFinite(p.x0) && isFinite(p.x1));
       setPoints(pts);
       setColorMap(buildColorMap(pts.map((p) => p.label)));
-    }).catch(console.error);
+    }).catch((e) => console.warn("Failed to preview KNN points:", e));
   }, [versionId, features, target]);
 
   // Load metrics
@@ -66,7 +66,7 @@ export default function KNNCanvas({ runId, versionId, features, target, isComple
     api.getRun(runId).then((run) => {
       const m = run.final_metrics as ClassificationRunMetrics | null;
       if (m?.task_type === "classification") setMetrics(m);
-    }).catch(console.error);
+    }).catch((e) => console.warn("Failed to load KNN run:", e));
   }, [runId, isComplete]);
 
   // Compute boundary grid + confidence scores (#6 — confidence shading)

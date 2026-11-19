@@ -135,3 +135,104 @@ def test_manifest_none_when_no_scaling():
     manifest = pipe.to_manifest()
     assert manifest["scaler_mean"] is None
     assert manifest["scaler_std"] is None
+
+
+# ── Target & Feature Validation ─────────────────────────────────────────────
+
+def test_classification_rejects_continuous_float_target():
+    """Classification algorithms reject continuous float targets with actionable error."""
+    rng = np.random.default_rng(42)
+    df = pd.DataFrame({
+        "feat1": rng.normal(0, 1, 50),
+        "feat2": rng.normal(0, 1, 50),
+        "target_cont": rng.uniform(10.0, 50.0, 50),
+    })
+    config = {
+        "features": ["feat1", "feat2"],
+        "target": "target_cont",
+        "task_type": "classification",
+        "algorithm": "naive_bayes",
+        "split": {"train": 0.70, "validation": 0.15, "test": 0.15, "seed": 42},
+    }
+    pipe = PreprocessingPipeline(config)
+    with pytest.raises(ValueError, match="contains continuous float values"):
+        pipe.fit_transform(df)
+
+
+def test_classification_accepts_categorical_target():
+    """Classification algorithms accept discrete string targets."""
+    df = pd.DataFrame({
+        "feat1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        "feat2": [2.0, 3.0, 4.0, 5.0, 6.0, 7.0],
+        "target": ["class_A", "class_B", "class_A", "class_B", "class_A", "class_B"],
+    })
+    config = {
+        "features": ["feat1", "feat2"],
+        "target": "target",
+        "task_type": "classification",
+        "algorithm": "decision_tree",
+        "split": {"train": 0.5, "validation": 0.25, "test": 0.25, "seed": 42},
+    }
+    pipe = PreprocessingPipeline(config)
+    X_tr, _, _, y_tr, _, _ = pipe.fit_transform(df)
+    assert len(y_tr) > 0
+    assert isinstance(y_tr[0], str)
+
+
+def test_classification_converts_discrete_floats_to_strings():
+    """Classification algorithms convert integer-like floats (0.0, 1.0) into discrete strings."""
+    df = pd.DataFrame({
+        "feat1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        "target": [0.0, 1.0, 0.0, 1.0, 0.0, 1.0],
+    })
+    config = {
+        "features": ["feat1"],
+        "target": "target",
+        "task_type": "classification",
+        "algorithm": "naive_bayes",
+        "split": {"train": 0.5, "validation": 0.25, "test": 0.25, "seed": 42},
+    }
+    pipe = PreprocessingPipeline(config)
+    X_tr, _, _, y_tr, _, _ = pipe.fit_transform(df)
+    assert all(isinstance(v, str) for v in y_tr)
+    assert set(y_tr).issubset({"0", "1"})
+
+
+def test_classification_accepts_fractional_discrete_floats():
+    """Classification algorithms accept discrete fractional float labels (e.g. 0.5, 1.5)."""
+    df = pd.DataFrame({
+        "feat1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        "target": [0.5, 1.5, 0.5, 1.5, 0.5, 1.5],
+    })
+    config = {
+        "features": ["feat1"],
+        "target": "target",
+        "task_type": "classification",
+        "algorithm": "naive_bayes",
+        "split": {"train": 0.5, "validation": 0.25, "test": 0.25, "seed": 42},
+    }
+    pipe = PreprocessingPipeline(config)
+    X_tr, _, _, y_tr, _, _ = pipe.fit_transform(df)
+    assert all(isinstance(v, str) for v in y_tr)
+    assert set(y_tr).issubset({"0.5", "1.5"})
+
+
+def test_classification_recommends_categorical_column_on_error():
+    """Continuous float target error recommends an available categorical column."""
+    rng = np.random.default_rng(42)
+    df = pd.DataFrame({
+        "feat1": rng.normal(0, 1, 50),
+        "target_cont": rng.uniform(10.0, 50.0, 50),
+        "source_type": ["Source_1" if i % 2 == 0 else "Source_2" for i in range(50)],
+    })
+    config = {
+        "features": ["feat1"],
+        "target": "target_cont",
+        "task_type": "classification",
+        "algorithm": "naive_bayes",
+        "split": {"train": 0.70, "validation": 0.15, "test": 0.15, "seed": 42},
+    }
+    pipe = PreprocessingPipeline(config)
+    with pytest.raises(ValueError, match="such as 'source_type'"):
+        pipe.fit_transform(df)
+
